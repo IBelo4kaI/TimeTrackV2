@@ -28,6 +28,8 @@ type Handler struct {
 }
 
 type monthResponse struct {
+	MonthComplete    bool                       `json:"monthComplete"`
+	CanApproveEarly  bool                       `json:"canApproveEarly"`
 	RequiresApproval bool                       `json:"requiresApproval"`
 	UserID           string                     `json:"userId"`
 	Year             int16                      `json:"year"`
@@ -40,7 +42,7 @@ type monthResponse struct {
 }
 
 func monthDTO(state repo.TimesheetMonth, requiresApproval bool) monthResponse {
-	result := monthResponse{RequiresApproval: requiresApproval, UserID: state.UserID, Year: state.Year, Month: state.Month, Status: state.Status, Revision: state.Revision}
+	result := monthResponse{MonthComplete: monthComplete(int(state.Year), int(state.Month)), RequiresApproval: requiresApproval, UserID: state.UserID, Year: state.Year, Month: state.Month, Status: state.Status, Revision: state.Revision}
 	if state.ApprovedRevision.Valid {
 		result.ApprovedRevision = &state.ApprovedRevision.Int64
 	}
@@ -64,6 +66,9 @@ func apiError(c fiber.Ctx, err error) error {
 	var api *fiber.Error
 	if errors.As(err, &api) {
 		return response.Error(c, api.Code, api)
+	}
+	if errors.Is(err, timeaudit.ErrMonthApproved) {
+		return response.Error(c, 403, fiber.NewError(403, "Табель подтверждён. Редактирование сотрудником запрещено"))
 	}
 	if errors.Is(err, timeaudit.ErrProtectedEntry) {
 		return response.Error(c, 403, fiber.NewError(403, "Руководитель может изменять только рабочие записи"))
@@ -89,7 +94,10 @@ func (h *Handler) Month(c fiber.Ctx) error {
 	if err != nil {
 		return apiError(c, err)
 	}
-	return response.Success(c, monthDTO(state, required))
+	result := monthDTO(state, required)
+	actor, _ := c.Locals("user_id").(string)
+	result.CanApproveEarly = h.policy.HasAll(c, actor, "timesheet", "approve")
+	return response.Success(c, result)
 }
 func (h *Handler) History(c fiber.Ctx) error {
 	year, month, err := period(c)
@@ -119,7 +127,8 @@ func (h *Handler) decision(approve bool) fiber.Handler {
 			return apiError(c, err)
 		}
 		var body struct {
-			ExpectedRevision *int64 `json:"expectedRevision"`
+			ExpectedRevision     *int64 `json:"expectedRevision"`
+			AllowIncompleteMonth bool   `json:"allowIncompleteMonth"`
 		}
 		if err := c.Bind().Body(&body); err != nil || body.ExpectedRevision == nil || *body.ExpectedRevision < 0 {
 			return fiber.ErrBadRequest
@@ -128,15 +137,27 @@ func (h *Handler) decision(approve bool) fiber.Handler {
 		if err != nil {
 			return apiError(c, err)
 		}
+		actor, _ := c.Locals("user_id").(string)
+		canApproveEarly := h.policy.HasAll(c, actor, "timesheet", "approve")
+		if approve && body.AllowIncompleteMonth {
+			if !canApproveEarly {
+				return fiber.ErrForbidden
+			}
+			ctx = timeaudit.WithEarlyApproval(ctx)
+		}
 		state, err := h.service.Decide(ctx, h.db, c.Params("userId"), year, month, *body.ExpectedRevision, approve)
 		if err != nil {
 			var api *fiber.Error
 			if errors.As(err, &api) && api.Code == 409 {
-				return c.Status(409).JSON(fiber.Map{"error": api.Message, "current": monthDTO(state, required)})
+				current := monthDTO(state, required)
+				current.CanApproveEarly = canApproveEarly
+				return c.Status(409).JSON(fiber.Map{"error": api.Message, "current": current})
 			}
 			return apiError(c, err)
 		}
-		return response.Success(c, monthDTO(state, required))
+		result := monthDTO(state, required)
+		result.CanApproveEarly = canApproveEarly
+		return response.Success(c, result)
 	}
 }
 
@@ -207,6 +228,7 @@ func (h *Handler) List(c fiber.Ctx) error {
 		}
 		user := byID[id]
 		row := listRow{monthResponse: monthDTO(state, !exempt[id]), Name: user.Name, Surname: user.Surname, Patronymic: user.Patronymic, CanEdit: allEdit || members[id], CanApprove: allApprove || members[id]}
+		row.CanApproveEarly = allApprove
 		gender, e := strconv.Atoi(user.Gender.ID)
 		if e != nil || gender < 1 {
 			row.StatisticsUnavailable = true

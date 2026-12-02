@@ -73,8 +73,12 @@ func (q *Queries) LockTimeEntryMonths(ctx context.Context, keys []TimeEntryKey) 
 		if err := q.EnsureTimesheetMonth(ctx, EnsureTimesheetMonthParams{UserID: key.userID, Year: key.year, Month: key.month}); err != nil {
 			return err
 		}
-		if _, err := q.LockTimesheetMonth(ctx, LockTimesheetMonthParams{UserID: key.userID, Year: key.year, Month: key.month}); err != nil {
+		state, err := q.LockTimesheetMonth(ctx, LockTimesheetMonthParams{UserID: key.userID, Year: key.year, Month: key.month})
+		if err != nil {
 			return err
+		}
+		if state.Status == TimesheetMonthsStatusApproved && timeaudit.FromContext(ctx).Type == "employee" && !timeaudit.ApprovedMonthEditAllowed(ctx) {
+			return timeaudit.ErrMonthApproved
 		}
 	}
 	return nil

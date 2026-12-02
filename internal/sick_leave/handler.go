@@ -64,6 +64,9 @@ func (h *Handler) CreateSickLeave(c fiber.Ctx) error {
 		Status:        status,
 		ApplicantName: body.ApplicantName,
 	}); err != nil {
+		if errors.Is(err, timeaudit.ErrMonthApproved) {
+			return fiber.NewError(403, "Табель подтверждён. Редактирование сотрудником запрещено")
+		}
 		return response.ServerError(c)
 	}
 
@@ -173,6 +176,9 @@ func (h *Handler) DeleteSickLeave(c fiber.Ctx) error {
 	}
 
 	if err := h.service.DeleteSickLeave(ctx, id); err != nil {
+		if errors.Is(err, timeaudit.ErrMonthApproved) {
+			return fiber.NewError(403, "Табель подтверждён. Редактирование сотрудником запрещено")
+		}
 		return response.ServerError(c)
 	}
 

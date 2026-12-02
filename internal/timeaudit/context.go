@@ -9,6 +9,8 @@ import (
 
 var ErrProtectedEntry = errors.New("manager cannot edit protected time entries")
 
+var ErrMonthApproved = errors.New("approved timesheet is locked for employee edits")
+
 var ErrUnauthenticated = errors.New("authenticated time audit actor is required")
 
 type Actor struct {
@@ -17,6 +19,24 @@ type Actor struct {
 	Source  string
 	Comment string
 }
+type approvedMonthEditKey struct{}
+type earlyApprovalKey struct{}
+
+func WithApprovedMonthEdit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, approvedMonthEditKey{}, true)
+}
+func ApprovedMonthEditAllowed(ctx context.Context) bool {
+	allowed, _ := ctx.Value(approvedMonthEditKey{}).(bool)
+	return allowed
+}
+func WithEarlyApproval(ctx context.Context) context.Context {
+	return context.WithValue(ctx, earlyApprovalKey{}, true)
+}
+func EarlyApprovalAllowed(ctx context.Context) bool {
+	allowed, _ := ctx.Value(earlyApprovalKey{}).(bool)
+	return allowed
+}
+
 type actorKey struct{}
 type httpKey struct{}
 type systemKey struct{}

@@ -72,6 +72,9 @@ func (s *Service) Decide(ctx context.Context, db *sql.DB, userID string, year, m
 	if err := timeaudit.Validate(ctx); err != nil {
 		return repo.TimesheetMonth{}, fiber.ErrUnauthorized
 	}
+	if approve && !monthComplete(year, month) && !timeaudit.EarlyApprovalAllowed(ctx) {
+		return repo.TimesheetMonth{}, fiber.NewError(403, "Месяц ещё не завершён. Подтверждение доступно с начала следующего месяца")
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return repo.TimesheetMonth{}, err

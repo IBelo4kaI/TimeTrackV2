@@ -179,6 +179,9 @@ func timeEntryContext(c fiber.Ctx) (context.Context, error) {
 	return ctx, timeaudit.Validate(ctx)
 }
 func timeEntryError(c fiber.Ctx, err error) error {
+	if errors.Is(err, timeaudit.ErrMonthApproved) {
+		return fiber.NewError(403, "Табель подтверждён. Редактирование сотрудником запрещено")
+	}
 	if errors.Is(err, timeaudit.ErrProtectedEntry) {
 		return fiber.NewError(403, "Руководитель может изменять только рабочие записи")
 	}

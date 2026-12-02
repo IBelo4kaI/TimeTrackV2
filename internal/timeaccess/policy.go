@@ -109,6 +109,9 @@ func (p *Policy) Authorize(c fiber.Ctx, target, action, comment string) (context
 	if err != nil {
 		return nil, fiber.ErrUnauthorized
 	}
+	if role == "employee" && action != "read" && action != "approve" && p.HasAll(c, actor, "calendar", action) {
+		ctx = timeaudit.WithApprovedMonthEdit(ctx)
+	}
 	if role == "manager" {
 		if action != "read" && action != "approve" {
 			comment = strings.TrimSpace(comment)
