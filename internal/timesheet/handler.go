@@ -43,6 +43,9 @@ type monthResponse struct {
 
 func monthDTO(state repo.TimesheetMonth, requiresApproval bool) monthResponse {
 	result := monthResponse{MonthComplete: monthComplete(int(state.Year), int(state.Month)), RequiresApproval: requiresApproval, UserID: state.UserID, Year: state.Year, Month: state.Month, Status: state.Status, Revision: state.Revision}
+	if state.Status == repo.TimesheetMonthsStatusNeedsReview {
+		result.Status = repo.TimesheetMonthsStatusPending
+	}
 	if state.ApprovedRevision.Valid {
 		result.ApprovedRevision = &state.ApprovedRevision.Int64
 	}

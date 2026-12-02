@@ -171,7 +171,7 @@ func (q *Queries) mutateTimeEntries(ctx context.Context, keys []TimeEntryKey, wr
 			continue
 		}
 		year, month := int16(key.Date.Year()), int8(key.Date.Month())
-		if err := q.ReviseTimesheetMonth(ctx, ReviseTimesheetMonthParams{UserID: key.UserID, Year: year, Month: month}); err != nil {
+		if err := q.ReviseTimesheetMonth(ctx, ReviseTimesheetMonthParams{UserID: key.UserID, Year: year, Month: month, KeepApproval: actor.Type == "manager" || actor.Type == "admin" || timeaudit.ApprovedMonthEditAllowed(ctx)}); err != nil {
 			return err
 		}
 		state, err := q.LockTimesheetMonth(ctx, LockTimesheetMonthParams{UserID: key.UserID, Year: year, Month: month})

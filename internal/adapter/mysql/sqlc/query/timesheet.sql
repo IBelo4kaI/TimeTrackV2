@@ -10,7 +10,7 @@ SELECT * FROM timesheet_months WHERE user_id = ? AND year = ? AND month = ? FOR 
 
 -- name: ReviseTimesheetMonth :exec
 UPDATE timesheet_months SET revision = revision + 1,
- status = CASE WHEN status = 'approved' THEN 'needs_review' ELSE status END
+ status = CASE WHEN status = 'approved' AND sqlc.arg(keep_approval) = TRUE THEN 'approved' ELSE 'pending' END
 WHERE user_id = ? AND year = ? AND month = ?;
 
 -- name: AppendTimeEntryHistory :exec

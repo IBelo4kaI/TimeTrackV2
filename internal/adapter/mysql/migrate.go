@@ -125,6 +125,12 @@ func applyFile(ctx context.Context, db *sql.DB, path string) error {
 			}
 			continue
 		}
+		if path == "migrations/047_timesheet_keep_approval.ddl" && strings.HasPrefix(stmt, "ALTER TABLE timesheet_months") {
+			if err := ensureTimesheetApprovalRevisionCheck(ctx, tx, stmt); err != nil {
+				return fmt.Errorf("ensure timesheet approval constraint: %w", err)
+			}
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
 			if resumableWorkflowColumn(path, stmt, err) {
 				continue
@@ -324,6 +330,47 @@ WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'department_managers' AND INDEX
 	}
 	if columns != "company,department,user_id" {
 		return fmt.Errorf("unexpected department manager index: %s", columns)
+	}
+	_, err = tx.ExecContext(ctx, stmt)
+	return err
+}
+
+func ensureTimesheetApprovalRevisionCheck(ctx context.Context, tx *sql.Tx, stmt string) error {
+	const expected = "status <> 'approved' OR (approved_revision IS NOT NULL AND approved_revision <= revision AND approved_by IS NOT NULL AND approved_by <> '' AND approved_at IS NOT NULL)"
+	var clause, enforced string
+	err := tx.QueryRowContext(ctx, `SELECT c.CHECK_CLAUSE, t.ENFORCED
+FROM information_schema.CHECK_CONSTRAINTS c JOIN information_schema.TABLE_CONSTRAINTS t
+ON c.CONSTRAINT_SCHEMA = t.CONSTRAINT_SCHEMA AND c.CONSTRAINT_NAME = t.CONSTRAINT_NAME
+WHERE t.CONSTRAINT_SCHEMA = DATABASE() AND t.TABLE_NAME = 'timesheet_months'
+AND t.CONSTRAINT_NAME = 'chk_timesheet_approved_revision'`).Scan(&clause, &enforced)
+	exists := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if exists {
+		normalize := func(value string) string {
+			value = strings.NewReplacer("`", "", "(", "", ")", "", "_utf8mb4", "", "_utf8mb3", "", "_utf8", "").Replace(strings.ToLower(value))
+			return strings.Join(strings.Fields(value), "")
+		}
+		if enforced != "YES" || normalize(clause) != normalize(expected) {
+			return errors.New("unexpected timesheet approval constraint")
+		}
+	}
+	var old int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'timesheet_months'
+AND CONSTRAINT_NAME = 'chk_timesheet_approved' AND CONSTRAINT_TYPE = 'CHECK'`).Scan(&old); err != nil {
+		return err
+	}
+	if exists {
+		if old == 0 {
+			return nil
+		}
+		_, err = tx.ExecContext(ctx, "ALTER TABLE timesheet_months DROP CHECK chk_timesheet_approved")
+		return err
+	}
+	if old != 1 {
+		return errors.New("timesheet approval constraint is missing")
 	}
 	_, err = tx.ExecContext(ctx, stmt)
 	return err

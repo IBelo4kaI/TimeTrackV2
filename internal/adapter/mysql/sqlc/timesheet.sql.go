@@ -277,18 +277,24 @@ func (q *Queries) ManagerProtectedTimeEntry(ctx context.Context, arg ManagerProt
 
 const reviseTimesheetMonth = `-- name: ReviseTimesheetMonth :exec
 UPDATE timesheet_months SET revision = revision + 1,
- status = CASE WHEN status = 'approved' THEN 'needs_review' ELSE status END
+ status = CASE WHEN status = 'approved' AND ? = TRUE THEN 'approved' ELSE 'pending' END
 WHERE user_id = ? AND year = ? AND month = ?
 `
 
 type ReviseTimesheetMonthParams struct {
-	UserID string `json:"userId"`
-	Year   int16  `json:"year"`
-	Month  int8   `json:"month"`
+	KeepApproval interface{} `json:"keepApproval"`
+	UserID       string      `json:"userId"`
+	Year         int16       `json:"year"`
+	Month        int8        `json:"month"`
 }
 
 func (q *Queries) ReviseTimesheetMonth(ctx context.Context, arg ReviseTimesheetMonthParams) error {
-	_, err := q.db.ExecContext(ctx, reviseTimesheetMonth, arg.UserID, arg.Year, arg.Month)
+	_, err := q.db.ExecContext(ctx, reviseTimesheetMonth,
+		arg.KeepApproval,
+		arg.UserID,
+		arg.Year,
+		arg.Month,
+	)
 	return err
 }
 
