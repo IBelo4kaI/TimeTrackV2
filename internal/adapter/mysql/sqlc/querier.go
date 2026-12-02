@@ -19,6 +19,7 @@ type Querier interface {
 	AppendTimeEntryHistory(ctx context.Context, arg AppendTimeEntryHistoryParams) error
 	ApproveTimesheetMonth(ctx context.Context, arg ApproveTimesheetMonthParams) error
 	AssignVacationType(ctx context.Context, arg AssignVacationTypeParams) error
+	CountBlockingApprovalReminders(ctx context.Context, arg CountBlockingApprovalRemindersParams) (int64, error)
 	CountCalendarEventsByDayType(ctx context.Context, dayTypeID string) (int64, error)
 	CountFileCategoryChildren(ctx context.Context, parentID sql.NullString) (int64, error)
 	CountFilesInCategory(ctx context.Context, categoryID sql.NullString) (int64, error)

@@ -31,3 +31,8 @@ WHERE
   user_id = ?
   AND entity_type = ?
   AND entity_id = ?;
+
+-- name: CountBlockingApprovalReminders :one
+SELECT COUNT(*) FROM notifications
+WHERE user_id = ? AND entity_type = ? AND entity_id = ?
+  AND (COALESCE(is_read, FALSE) = FALSE OR created_at >= sqlc.arg(day_start));

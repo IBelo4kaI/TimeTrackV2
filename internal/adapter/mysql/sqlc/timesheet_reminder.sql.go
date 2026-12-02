@@ -8,7 +8,33 @@ package repo
 import (
 	"context"
 	"database/sql"
+	"time"
 )
+
+const countBlockingApprovalReminders = `-- name: CountBlockingApprovalReminders :one
+SELECT COUNT(*) FROM notifications
+WHERE user_id = ? AND entity_type = ? AND entity_id = ?
+  AND (COALESCE(is_read, FALSE) = FALSE OR created_at >= ?)
+`
+
+type CountBlockingApprovalRemindersParams struct {
+	UserID     string         `json:"userId"`
+	EntityType sql.NullString `json:"entityType"`
+	EntityID   sql.NullString `json:"entityId"`
+	DayStart   time.Time      `json:"dayStart"`
+}
+
+func (q *Queries) CountBlockingApprovalReminders(ctx context.Context, arg CountBlockingApprovalRemindersParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countBlockingApprovalReminders,
+		arg.UserID,
+		arg.EntityType,
+		arg.EntityID,
+		arg.DayStart,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
 
 const countNotificationsByEntity = `-- name: CountNotificationsByEntity :one
 SELECT

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	repo "timetrack/internal/adapter/mysql/sqlc"
+	"timetrack/internal/adapter/reference"
 	"timetrack/internal/calendar"
 	"timetrack/internal/notification"
 	"timetrack/internal/vk"
@@ -58,6 +59,9 @@ type Service struct {
 	frontendURL         string
 	logger              *slog.Logger
 
+	departmentScope *reference.DepartmentScopeResolver
+	serviceSession  string
+
 	lastRunDate string // "2026-08-27" — чтобы не запускать дважды за сутки
 }
 
@@ -68,6 +72,8 @@ func NewService(
 	vkService vk.Service,
 	frontendURL string,
 	logger *slog.Logger,
+	departmentScope *reference.DepartmentScopeResolver,
+	serviceSession string,
 ) *Service {
 	return &Service{
 		repo:                r,
@@ -76,6 +82,8 @@ func NewService(
 		vkService:           vkService,
 		frontendURL:         frontendURL,
 		logger:              logger,
+		departmentScope:     departmentScope,
+		serviceSession:      serviceSession,
 	}
 }
 
@@ -93,6 +101,7 @@ func (s *Service) Run(ctx context.Context, now time.Time) {
 	s.lastRunDate = today
 
 	s.runDailyCheck(ctx, now)
+	s.runApprovalReminder(ctx, now)
 }
 
 // RunNow — принудительный прогон прямо сейчас (см. handler.go — POST

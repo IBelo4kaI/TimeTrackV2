@@ -13,6 +13,7 @@ import (
 	repo "timetrack/internal/adapter/mysql/sqlc"
 	"timetrack/internal/vk"
 
+	mysql "github.com/go-sql-driver/mysql"
 	"github.com/google/uuid"
 )
 
@@ -30,6 +31,7 @@ const (
 )
 
 type Service interface {
+	CreateOnce(ctx context.Context, params repo.CreateNotificationParams) (bool, error)
 	ListMine(ctx context.Context, userID string, limit, offset int32) ([]repo.Notification, error)
 	CountUnread(ctx context.Context, userID string) (int64, error)
 	MarkRead(ctx context.Context, id, userID string) error
@@ -190,6 +192,23 @@ func (s *service) CreateMany(ctx context.Context, userIDs []string, title, messa
 			},
 		})
 	}
+}
+
+// A stable ID prevents the same scheduled delivery after concurrent runs or restarts.
+func (s *service) CreateOnce(ctx context.Context, params repo.CreateNotificationParams) (bool, error) {
+	if err := s.repo.CreateNotification(ctx, params); err != nil {
+		var duplicate *mysql.MySQLError
+		if errors.As(err, &duplicate) && duplicate.Number == 1062 {
+			return false, nil
+		}
+		return false, err
+	}
+	s.hub.SendToUser(params.UserID, Event{Type: "notification_created", Data: repo.Notification{
+		ID: params.ID, UserID: params.UserID, Title: params.Title, Message: params.Message,
+		Type: params.Type, EntityType: params.EntityType, EntityID: params.EntityID,
+		IsRead: sql.NullBool{Bool: false, Valid: true}, CreatedAt: time.Now().UTC(),
+	}})
+	return true, nil
 }
 
 const manualEntityType = "admin_message"

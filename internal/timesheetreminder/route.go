@@ -17,4 +17,7 @@ func SetupRoutes(f fiber.Router, service *Service, permissionClient *permission.
 	f.Post("/timesheet-reminder/run",
 		middleware.Require(permissionClient, middleware.Params{Service: prefix, Entity: "system_settings", Action: "edit"}),
 		handler.RunNow)
+	f.Post("/timesheet-reminder/approval/run",
+		middleware.Require(permissionClient, middleware.Params{Service: prefix, Entity: "system_settings", Action: "edit"}),
+		handler.RunApprovalNow)
 }

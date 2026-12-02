@@ -151,7 +151,7 @@ func (app *application) mount() *fiber.App {
 	// Напоминание заполнить табель — свой тикер в процессе, без внешнего
 	// cron (см. internal/timesheetreminder). Список сотрудников — только
 	// локально известные (без похода в auth-сервис за полным списком).
-	reminderService := timesheetreminder.NewService(repo.New(app.db), calendarService, notificationService, vkService, app.config.frontendURL, app.logger)
+	reminderService := timesheetreminder.NewService(repo.New(app.db), calendarService, notificationService, vkService, app.config.frontendURL, app.logger, departmentScope, app.config.auth.apiKey)
 	timesheetreminder.SetupRoutes(v1, reminderService, app.permissionClient, app.config.prefix)
 	go runTimesheetReminderTicker(reminderService)
 
