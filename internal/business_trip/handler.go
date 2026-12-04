@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 
 	repo "timetrack/internal/adapter/mysql/sqlc"
 	"timetrack/internal/adapter/permission"
@@ -88,12 +89,44 @@ func (h *Handler) Get(c fiber.Ctx) error {
 	c.Set("Cache-Control", "no-store")
 	return response.Success(c, trip)
 }
+func (h *Handler) requireCreate(c fiber.Ctx) error {
+	var r Request
+	if err := c.Bind().Body(&r); err != nil {
+		return response.BadRequest(c)
+	}
+	token := c.Cookies(middleware.SessionCookieName)
+	if token == "" {
+		return fiber.ErrUnauthorized
+	}
+	access, err := h.permission.Validate(c.RequestCtx(), &permission.PermissionRequest{
+		SessionToken: token, Service: h.prefix, Entity: "business_trip", Action: "create", UserId: &r.UserID,
+	})
+	if err != nil {
+		if errors.Is(err, permission.ErrUnauthenticated) {
+			return fiber.ErrUnauthorized
+		}
+		return fiber.ErrForbidden
+	}
+	if !access.IsAccess {
+		return response.Error(c, 403, errors.New("Нет права на создание командировки для выбранного сотрудника"))
+	}
+	if strings.TrimSpace(access.UserId) == "" {
+		return fiber.ErrUnauthorized
+	}
+	c.Locals("user_id", access.UserId)
+	return c.Next()
+}
+
 func (h *Handler) Create(c fiber.Ctx) error {
 	var r Request
 	if err := c.Bind().Body(&r); err != nil {
 		return response.BadRequest(c)
 	}
-	trip, err := h.service.Create(c.RequestCtx(), r)
+	caller, _ := c.Locals("user_id").(string)
+	if r.UserID == "" {
+		r.UserID = caller
+	}
+	trip, err := h.service.Create(c.RequestCtx(), r, caller, c.Cookies(middleware.SessionCookieName))
 	if err != nil {
 		return fail(c, err)
 	}

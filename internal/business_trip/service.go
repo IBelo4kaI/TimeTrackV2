@@ -75,10 +75,20 @@ func (s *Service) ListAll(ctx context.Context, userID string, year int, sessionT
 	return result, nil
 }
 
-func (s *Service) Create(ctx context.Context, r Request) (repo.BusinessTrip, error) {
+func (s *Service) Create(ctx context.Context, r Request, actorID, sessionToken string) (repo.BusinessTrip, error) {
 	start, end, err := r.validate()
 	if err != nil {
 		return repo.BusinessTrip{}, err
+	}
+	if r.UserID != actorID {
+		employees, err := s.directory.Employees(ctx, sessionToken)
+		if err != nil {
+			slog.ErrorContext(ctx, "Не удалось проверить сотрудника при создании командировки", "error", err)
+			return repo.BusinessTrip{}, fiber.NewError(503, "Справочник сотрудников недоступен. Создание командировки за другого сотрудника временно невозможно")
+		}
+		if _, exists := employees[r.UserID]; !exists {
+			return repo.BusinessTrip{}, fiber.NewError(400, "Выбранный сотрудник не найден в справочнике")
+		}
 	}
 	id := uuid.NewString()
 	err = s.repo.CreateBusinessTrip(ctx, repo.CreateBusinessTripParams{ID: id, UserID: r.UserID, StartDate: start, EndDate: end, Destination: r.Destination, Purpose: r.Purpose, Comment: r.Comment})
