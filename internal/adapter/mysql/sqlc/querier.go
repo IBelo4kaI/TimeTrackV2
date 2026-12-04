@@ -37,6 +37,7 @@ type Querier interface {
 	// ============================================
 	CreateBusinessCard(ctx context.Context, arg CreateBusinessCardParams) error
 	CreateBusinessCardAssignment(ctx context.Context, arg CreateBusinessCardAssignmentParams) error
+	CreateBusinessTrip(ctx context.Context, arg CreateBusinessTripParams) error
 	CreateCalendarEvents(ctx context.Context, arg CreateCalendarEventsParams) (sql.Result, error)
 	CreateCategory(ctx context.Context, name string) (int64, error)
 	// ============================================
@@ -77,6 +78,7 @@ type Querier interface {
 	// UpdateMerchant) — только чеки, где категории не выбраны вручную.
 	DeleteAutoCategoryLinksBySellerInn(ctx context.Context, sellerInn sql.NullString) error
 	DeleteBusinessCard(ctx context.Context, id string) error
+	DeleteBusinessTrip(ctx context.Context, id string) error
 	DeleteCalendarEvents(ctx context.Context, id string) error
 	// Каскадно удаляет chat_participants и chat_messages (ON DELETE CASCADE,
 	// см. миграцию 011_add_chats.sql).
@@ -102,6 +104,8 @@ type Querier interface {
 	GetAllUsersVacationsByYear(ctx context.Context, arg GetAllUsersVacationsByYearParams) ([]GetAllUsersVacationsByYearRow, error)
 	GetBusinessCardByID(ctx context.Context, id string) (BusinessCard, error)
 	GetBusinessCardForUpdate(ctx context.Context, id string) (string, error)
+	GetBusinessTrip(ctx context.Context, id string) (BusinessTrip, error)
+	GetBusinessTripOwnerID(ctx context.Context, id string) (string, error)
 	GetCalendarEventsByDate(ctx context.Context, eventDate time.Time) (GetCalendarEventsByDateRow, error)
 	GetCalendarEventsById(ctx context.Context, id string) (GetCalendarEventsByIdRow, error)
 	// ============================================
@@ -195,6 +199,8 @@ type Querier interface {
 	ListAllReceipts(ctx context.Context) ([]Receipt, error)
 	ListBusinessCardAssignments(ctx context.Context, cardID string) ([]BusinessCardAssignment, error)
 	ListBusinessCardsByUser(ctx context.Context, userID string) ([]ListBusinessCardsByUserRow, error)
+	ListBusinessTripIDsByUser(ctx context.Context, userID string) ([]string, error)
+	ListBusinessTripsForPeriod(ctx context.Context, arg ListBusinessTripsForPeriodParams) ([]BusinessTrip, error)
 	// ============================================
 	// categories / merchant_category / keyword_category
 	// (авто-категоризация чеков, см. internal/receipt_category)
@@ -263,6 +269,7 @@ type Querier interface {
 	// (в отличие от work_standards:read, которое отдаёт нормы всех и есть
 	// только у админов).
 	ListWorkStandardsByUserAndYear(ctx context.Context, arg ListWorkStandardsByUserAndYearParams) ([]WorkStandard, error)
+	LockBusinessTrip(ctx context.Context, id string) (BusinessTrip, error)
 	LockDepartmentManager(ctx context.Context, id string) (DepartmentManager, error)
 	LockDepartmentManagerRoleSetting(ctx context.Context) (sql.NullString, error)
 	LockTimeEntriesForMonth(ctx context.Context, arg LockTimeEntriesForMonthParams) ([]UserTimeEntry, error)
@@ -301,6 +308,7 @@ type Querier interface {
 	UnlinkUserVK(ctx context.Context, userID string) error
 	UpdateAffectsVacationDayType(ctx context.Context, arg UpdateAffectsVacationDayTypeParams) error
 	UpdateBusinessCard(ctx context.Context, arg UpdateBusinessCardParams) error
+	UpdateBusinessTrip(ctx context.Context, arg UpdateBusinessTripParams) error
 	UpdateCalendarEvents(ctx context.Context, arg UpdateCalendarEventsParams) error
 	UpdateChatName(ctx context.Context, arg UpdateChatNameParams) error
 	UpdateChatParticipantRole(ctx context.Context, arg UpdateChatParticipantRoleParams) error

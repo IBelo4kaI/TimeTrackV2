@@ -1,6 +1,8 @@
 package service
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -23,8 +25,9 @@ var ErrFileNotFound = errors.New("file not found")
 // entity_type, к которому файл привязывается при загрузке. Если категория
 // явно не передана в UploadFileParams.CategoryID, используется эта карта.
 var entityCategorySystemName = map[string]string{
-	"vacation":   "application",
-	"sick_leave": "medical",
+	"vacation":      "application",
+	"business_trip": "application",
+	"sick_leave":    "medical",
 }
 
 type FileService struct {
@@ -50,24 +53,48 @@ type UploadFileParams struct {
 }
 
 func (s *FileService) Upload(ctx context.Context, p UploadFileParams) (repo.GetFileByIDRow, error) {
-	if p.EntityType == "vacation" && p.File != nil && p.File.Size > 10*1024*1024 {
+	if (p.EntityType == "vacation" || p.EntityType == "business_trip") && p.File != nil && p.File.Size > 10*1024*1024 {
 		return repo.GetFileByIDRow{}, fiber.NewError(400, "Максимальный размер файла — 10 МБ")
 	}
 	if p.File == nil {
 		return repo.GetFileByIDRow{}, errors.New("file is required")
 	}
 
+	if p.EntityType == "business_trip" {
+		switch strings.ToLower(filepath.Ext(p.File.Filename)) {
+		case ".pdf", ".doc", ".docx", ".jpg", ".jpeg", ".png":
+		default:
+			return repo.GetFileByIDRow{}, fiber.NewError(400, "Допустимы PDF, DOC, DOCX, JPG, JPEG, PNG")
+		}
+		if p.EntityID == "" {
+			return repo.GetFileByIDRow{}, fiber.NewError(400, "Не указана командировка")
+		}
+	}
 	src, err := p.File.Open()
 	if err != nil {
 		return repo.GetFileByIDRow{}, fmt.Errorf("open file: %w", err)
 	}
 	defer src.Close()
 
-	data, err := io.ReadAll(src)
+	var reader io.Reader = src
+	if p.EntityType == "business_trip" {
+		reader = io.LimitReader(src, 10*1024*1024+1)
+	}
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return repo.GetFileByIDRow{}, fmt.Errorf("read file: %w", err)
 	}
 
+	mimeType := p.File.Header.Get("Content-Type")
+	if p.EntityType == "business_trip" {
+		if len(data) > 10*1024*1024 {
+			return repo.GetFileByIDRow{}, fiber.NewError(400, "Максимальный размер файла — 10 МБ")
+		}
+		mimeType, err = businessTripFileMIME(p.File.Filename, data)
+		if err != nil {
+			return repo.GetFileByIDRow{}, err
+		}
+	}
 	fileID := uuid.NewString()
 	storagePath, checksum, err := s.storage.Save(fileID, p.File.Filename, data)
 	if err != nil {
@@ -83,6 +110,12 @@ func (s *FileService) Upload(ctx context.Context, p UploadFileParams) (repo.GetF
 
 	qtx := s.repo.WithTx(tx)
 
+	if p.EntityType == "business_trip" {
+		if _, err := qtx.LockBusinessTrip(ctx, p.EntityID); err != nil {
+			s.storage.Delete(storagePath)
+			return repo.GetFileByIDRow{}, err
+		}
+	}
 	if p.EntityType == "vacation" && p.EntityID != "" {
 		_, err := qtx.LockVacation(ctx, p.EntityID)
 		if err != nil {
@@ -101,8 +134,8 @@ func (s *FileService) Upload(ctx context.Context, p UploadFileParams) (repo.GetF
 		ID:               fileID,
 		OriginalName:     filepath.Base(p.File.Filename),
 		StoragePath:      storagePath,
-		MimeType:         p.File.Header.Get("Content-Type"),
-		FileType:         detectFileType(p.File.Header.Get("Content-Type")),
+		MimeType:         mimeType,
+		FileType:         detectFileType(mimeType),
 		CategoryID:       categoryID,
 		SizeBytes:        p.File.Size,
 		Checksum:         checksum,
@@ -256,6 +289,8 @@ func (s *FileService) ListByEntityTypeForUser(ctx context.Context, entityType, u
 
 	var owned []string
 	switch entityType {
+	case "business_trip":
+		owned, err = s.repo.ListBusinessTripIDsByUser(ctx, userID)
 	case "vacation":
 		owned, err = s.repo.ListVacationIDsByUser(ctx, userID)
 	case "receipt":
@@ -359,4 +394,42 @@ func detectFileType(mimeType string) string {
 	default:
 		return "other"
 	}
+}
+
+func businessTripFileMIME(name string, data []byte) (string, error) {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".pdf":
+		if bytes.HasPrefix(data, []byte("%PDF-")) {
+			return "application/pdf", nil
+		}
+	case ".jpg", ".jpeg":
+		if bytes.HasPrefix(data, []byte{0xff, 0xd8, 0xff}) {
+			return "image/jpeg", nil
+		}
+	case ".png":
+		if bytes.HasPrefix(data, []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}) {
+			return "image/png", nil
+		}
+	case ".doc":
+		if bytes.HasPrefix(data, []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}) {
+			return "application/msword", nil
+		}
+	case ".docx":
+		archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err == nil {
+			var contentTypes, document bool
+			for _, file := range archive.File {
+				if file.Name == "[Content_Types].xml" {
+					contentTypes = true
+				}
+				if file.Name == "word/document.xml" {
+					document = true
+				}
+			}
+			if contentTypes && document {
+				return "application/vnd.openxmlformats-officedocument.wordprocessingml.document", nil
+			}
+		}
+	}
+	return "", fiber.NewError(400, "Содержимое файла не соответствует разрешённому формату")
 }

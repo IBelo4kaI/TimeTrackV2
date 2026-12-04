@@ -10,6 +10,7 @@ import (
 	"timetrack/internal/adapter/reference"
 	"timetrack/internal/authservice"
 	businesscard "timetrack/internal/business_card"
+	businesstrip "timetrack/internal/business_trip"
 	"timetrack/internal/calendar"
 	calendarevent "timetrack/internal/calendar_event"
 	"timetrack/internal/chat"
@@ -77,7 +78,8 @@ type authConfig struct {
 }
 
 func (app *application) mount() *fiber.App {
-	fiberApp := fiber.New(fiber.Config{})
+	// Запас для multipart-запроса с вложением до 10 МБ.
+	fiberApp := fiber.New(fiber.Config{BodyLimit: 12 * 1024 * 1024})
 
 	fiberApp.Use(cors.New(cors.Config{
 		AllowOrigins:     []string{"http://192.168.88.147:5173", "http://localhost:5173", "http://localhost:8080", "http://192.168.88.147:5176", "http://192.168.88.147:8080"},
@@ -105,6 +107,8 @@ func (app *application) mount() *fiber.App {
 	usertimeentry.SetupRoutes(v1, userTimeEntryService, app.logger, app.permissionClient, app.config.prefix, timePolicy)
 
 	fileService := service.NewFileService(app.db, "docs")
+	businessTripService := businesstrip.NewService(repo.New(app.db), app.db)
+	businesstrip.SetupRoutes(v1, businessTripService, fileService, app.permissionClient, app.config.prefix)
 
 	// SMTP-настройки (хост/порт/логин/пароль/from) — в system_settings, а
 	// не в env, см. internal/smtp_settings. Та же permission-сущность

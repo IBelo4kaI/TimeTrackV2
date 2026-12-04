@@ -174,3 +174,19 @@ INSERT INTO `work_standards` (`id`, `user_id`, `month`, `year`, `standard_hours`
 ## proto file gen
 
 protoc -I proto proto/permission.proto --go_out=./internal/adapter/grpc/ --go-grpc_out=./internal/adapter/grpc/ --go_opt=paths=source_relative --go-grpc_opt=paths=source_relative
+
+### business trip permissions
+
+Применить во внешнем сервисе авторизации и назначить нужным ролям (файлы также требуют существующих `files:*`):
+
+```sql
+INSERT INTO `permissions` (`id`, `service_id`, `code`, `name`, `description`, `created_at`) VALUES
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip:read', 'Чтение командировок', 'Доступ к командировкам', NOW()),
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip:create', 'Создание командировок', 'Доступ к командировкам', NOW()),
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip:edit', 'Редактирование командировок', 'Доступ к командировкам', NOW()),
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip:delete', 'Удаление командировок', 'Доступ к командировкам', NOW()),
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip.all:read', 'Чтение командировок всех сотрудников', 'Доступ к командировкам', NOW()),
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip.all:create', 'Создание командировок всех сотрудников', 'Доступ к командировкам', NOW()),
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip.all:edit', 'Редактирование командировок всех сотрудников', 'Доступ к командировкам', NOW()),
+(UUID(), '19c1a24e-190d-4742-b559-a1aa25e3afb7', 'time:business_trip.all:delete', 'Удаление командировок всех сотрудников', 'Доступ к командировкам', NOW());
+```

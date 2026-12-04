@@ -5,6 +5,11 @@ import "time"
 type CalendarResponse struct {
 	Days []CalendarDay `json:"days"`
 }
+type BusinessTripMark struct {
+	ID     string `json:"id"`
+	UserID string `json:"userId"`
+}
+
 type CalendarDay struct {
 	Date                time.Time `json:"date"`
 	Hours               float32   `json:"hours"`
@@ -15,4 +20,6 @@ type CalendarDay struct {
 	IsWeekend           bool      `json:"isWeekend"`
 	IsEditType          bool      `json:"isEditType"`
 	WorkLocation        string    `json:"workLocation"`
+
+	BusinessTrips []BusinessTripMark `json:"businessTrips"`
 }

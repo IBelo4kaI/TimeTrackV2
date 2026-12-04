@@ -34,16 +34,20 @@ func (h *FileHandler) hasAllFor(c fiber.Ctx, action string) service.HasAllFunc {
 	}
 }
 
-func (h *FileHandler) departmentReadAccess(c fiber.Ctx, action string) service.OwnerReadAccessFunc {
-	if action != "read" {
-		return nil
-	}
+func (h *FileHandler) scopedEntityAccess(c fiber.Ctx, action string) service.OwnerReadAccessFunc {
 	callerID, _ := c.Locals("user_id").(string)
 	session := c.Cookies(middleware.SessionCookieName)
 	checked := false
 	var members map[string]bool
 	return func(entityType, ownerID string) bool {
-		if entityType != "vacation" || callerID == "" || ownerID == "" || session == "" {
+		if entityType == "business_trip" {
+			if callerID == "" || ownerID == "" || session == "" {
+				return false
+			}
+			result, err := h.permission.Validate(c.RequestCtx(), &permission.PermissionRequest{SessionToken: session, Service: h.prefix, Entity: "business_trip", Action: action, UserId: &ownerID})
+			return err == nil && result.IsAccess && result.UserId == callerID
+		}
+		if action != "read" || entityType != "vacation" || callerID == "" || ownerID == "" || session == "" {
 			return false
 		}
 		if !checked {
@@ -65,18 +69,17 @@ func (h *FileHandler) departmentReadAccess(c fiber.Ctx, action string) service.O
 
 var errFileForbidden = errors.New("нет доступа к этому файлу")
 
-// authorizeFile — nil, если вызывающему можно работать с файлом; иначе уже
-// отправленный ответ 403/500.
-func (h *FileHandler) authorizeFile(c fiber.Ctx, fileID, action string) error {
+// authorizeFile сообщает об отказе отдельно от результата отправки ответа.
+func (h *FileHandler) authorizeFile(c fiber.Ctx, fileID, action string) (bool, error) {
 	callerID, _ := c.Locals("user_id").(string)
-	ok, err := h.service.CanAccessFile(c.RequestCtx(), fileID, callerID, h.hasAllFor(c, action), h.departmentReadAccess(c, action))
+	ok, err := h.service.CanAccessFile(c.RequestCtx(), fileID, callerID, h.hasAllFor(c, action), h.scopedEntityAccess(c, action))
 	if err != nil {
-		return response.ServerError(c)
+		return false, response.ServerError(c)
 	}
 	if !ok {
-		return response.Error(c, http.StatusForbidden, errFileForbidden)
+		return false, response.Error(c, http.StatusForbidden, errFileForbidden)
 	}
-	return nil
+	return true, nil
 }
 
 // UploadFile godoc
@@ -93,7 +96,7 @@ func (h *FileHandler) UploadFile(c fiber.Ctx) error {
 
 	entityType, entityID := c.FormValue("entity_type"), c.FormValue("entity_id")
 	if entityType != "" && entityID != "" {
-		ok, err := h.service.CanAccessEntity(c.RequestCtx(), entityType, entityID, uploaderIDStr, h.hasAllFor(c, "edit"))
+		ok, err := h.service.CanAccessEntity(c.RequestCtx(), entityType, entityID, uploaderIDStr, h.hasAllFor(c, "edit"), h.scopedEntityAccess(c, "edit"))
 		if err != nil {
 			return response.ServerError(c)
 		}
@@ -135,7 +138,7 @@ func (h *FileHandler) OpenFile(c fiber.Ctx) error {
 		return response.BadRequest(c)
 	}
 
-	if err := h.authorizeFile(c, id, "read"); err != nil || c.Response().StatusCode() >= http.StatusBadRequest {
+	if ok, err := h.authorizeFile(c, id, "read"); !ok {
 		return err
 	}
 
@@ -159,7 +162,7 @@ func (h *FileHandler) DeleteFile(c fiber.Ctx) error {
 	}
 
 	// удаление файла — это правка сущности, к которой он привязан
-	if err := h.authorizeFile(c, id, "edit"); err != nil {
+	if ok, err := h.authorizeFile(c, id, "edit"); !ok {
 		return err
 	}
 
@@ -194,7 +197,7 @@ func (h *FileHandler) ListFilesByEntity(c fiber.Ctx) error {
 	}
 
 	callerID, _ := c.Locals("user_id").(string)
-	ok, err := h.service.CanAccessEntity(c.RequestCtx(), entityType, entityID, callerID, h.hasAllFor(c, "read"), h.departmentReadAccess(c, "read"))
+	ok, err := h.service.CanAccessEntity(c.RequestCtx(), entityType, entityID, callerID, h.hasAllFor(c, "read"), h.scopedEntityAccess(c, "read"))
 	if err != nil {
 		return response.ServerError(c)
 	}
@@ -257,6 +260,9 @@ func (h *FileHandler) ListFilesByEntityType(c fiber.Ctx) error {
 	}
 
 	callerID, _ := c.Locals("user_id").(string)
+	if entityType == "business_trip" && !h.scopedEntityAccess(c, "read")(entityType, callerID) {
+		return response.Error(c, 403, errFileForbidden)
+	}
 	files, err := h.service.ListByEntityTypeForUser(c.RequestCtx(), entityType, callerID, year)
 	if err != nil {
 		return response.ServerError(c)
@@ -288,7 +294,7 @@ func (h *FileHandler) ListFilesByCategory(c fiber.Ctx) error {
 	// Категории общие, а файлы в них могут быть привязаны к чужим сущностям
 	callerID, _ := c.Locals("user_id").(string)
 	hasAll := h.hasAllFor(c, "read")
-	scopedRead := h.departmentReadAccess(c, "read")
+	scopedRead := h.scopedEntityAccess(c, "read")
 	visible := make([]repo.ListFilesByCategoryRow, 0, len(files))
 	for _, f := range files {
 		ok, err := h.service.CanAccessFile(c.RequestCtx(), f.ID, callerID, hasAll, scopedRead)
@@ -329,7 +335,7 @@ func (h *FileHandler) SetFileCategory(c fiber.Ctx) error {
 		return response.BadRequest(c)
 	}
 
-	if err := h.authorizeFile(c, id, "edit"); err != nil {
+	if ok, err := h.authorizeFile(c, id, "edit"); !ok {
 		return err
 	}
 

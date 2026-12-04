@@ -31,6 +31,7 @@ func (s *service) GetCalendarDays(ctx context.Context, userId string, month, yea
 		timeEntries    []repo.UserTimeEntry
 		calendarEvents []repo.GetCalendarEventsForMonthRow
 		dayTypes       []repo.DayType
+		businessTrips  []repo.BusinessTrip
 	)
 
 	g.Go(func() error {
@@ -55,6 +56,11 @@ func (s *service) GetCalendarDays(ctx context.Context, userId string, month, yea
 		return err
 	})
 
+	g.Go(func() error {
+		var err error
+		businessTrips, err = s.repo.ListBusinessTripsForPeriod(ctx, repo.ListBusinessTripsForPeriodParams{UserID: userId, PeriodStart: firstDayOfMonth, PeriodEnd: lastDayOfMonth})
+		return err
+	})
 	if err := g.Wait(); err != nil {
 		return nil, err
 	}
@@ -65,5 +71,13 @@ func (s *service) GetCalendarDays(ctx context.Context, userId string, month, yea
 
 	days := buildCalendarDays(year, month, daysInMonth, userTimeEntriesMap, calendarEventsMap, dayTypesMap)
 
+	for i := range days {
+		days[i].BusinessTrips = []BusinessTripMark{}
+		for _, trip := range businessTrips {
+			if !days[i].Date.Before(normalizeDate(trip.StartDate)) && !days[i].Date.After(normalizeDate(trip.EndDate)) {
+				days[i].BusinessTrips = append(days[i].BusinessTrips, BusinessTripMark{ID: trip.ID, UserID: trip.UserID})
+			}
+		}
+	}
 	return &CalendarResponse{Days: days}, nil
 }

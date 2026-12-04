@@ -556,6 +556,18 @@ type BusinessCardAssignment struct {
 	ReleasedAt sql.NullTime `json:"releasedAt"`
 }
 
+type BusinessTrip struct {
+	ID          string    `json:"id"`
+	UserID      string    `json:"userId"`
+	StartDate   time.Time `json:"startDate"`
+	EndDate     time.Time `json:"endDate"`
+	Destination string    `json:"destination"`
+	Purpose     string    `json:"purpose"`
+	Comment     string    `json:"comment"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
 type CalendarEvent struct {
 	ID          string         `json:"id"`
 	EventDate   time.Time      `json:"eventDate"`

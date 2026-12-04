@@ -19,19 +19,22 @@ const EntityTypeChatMessage = "chat_message"
 // базовым files:*, как и раньше — чтобы закрыть новый тип, достаточно добавить
 // его сюда и в entityOwner.
 var RestrictedEntityPermissions = map[string]string{
-	"vacation":   "vacation",
-	"sick_leave": "sick_leaves",
-	"receipt":    "receipts",
+	"vacation":      "vacation",
+	"business_trip": "business_trip",
+	"sick_leave":    "sick_leaves",
+	"receipt":       "receipts",
 }
 
 // HasAllFunc — есть ли у вызывающего право на чужие записи этой сущности.
 type HasAllFunc func(entity string) bool
 
-// OwnerReadAccessFunc adds scoped read access after owner/all checks.
+// OwnerReadAccessFunc проверяет права командировок и доступ руководителя к отпускам.
 type OwnerReadAccessFunc func(entityType, ownerID string) bool
 
 func (s *FileService) entityOwner(ctx context.Context, entityType, entityID string) (string, error) {
 	switch entityType {
+	case "business_trip":
+		return s.repo.GetBusinessTripOwnerID(ctx, entityID)
 	case "vacation":
 		return s.repo.GetVacationOwnerID(ctx, entityID)
 	case "receipt":
@@ -62,7 +65,18 @@ func (s *FileService) CanAccessEntity(ctx context.Context, entityType, entityID,
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
+	if entityType == "business_trip" && errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
 	if err == nil && owner == userID {
+		if entityType == "business_trip" {
+			for _, allowed := range scopedRead {
+				if allowed != nil && allowed(entityType, owner) {
+					return true, nil
+				}
+			}
+			return false, nil
+		}
 		return true, nil
 	}
 	if hasAll(allEntity) {
