@@ -5,6 +5,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	repo "timetrack/internal/adapter/mysql/sqlc"
+
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 )
@@ -16,6 +18,22 @@ type Request struct {
 	Destination string `json:"destination"`
 	Purpose     string `json:"purpose"`
 	Comment     string `json:"comment"`
+}
+
+type Employee struct {
+	UserID   string `json:"userId"`
+	FullName string `json:"fullName"`
+}
+
+type ListItem struct {
+	repo.BusinessTrip
+	Employee Employee `json:"employee"`
+}
+
+type ListResponse struct {
+	EmployeesLoaded bool       `json:"employeesLoaded"`
+	Trips           []ListItem `json:"trips"`
+	Employees       []Employee `json:"employees"`
 }
 
 func (r *Request) validate() (time.Time, time.Time, error) {

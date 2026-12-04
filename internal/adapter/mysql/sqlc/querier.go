@@ -195,6 +195,7 @@ type Querier interface {
 	IsChatMessageParticipant(ctx context.Context, arg IsChatMessageParticipantParams) (bool, error)
 	LinkUserVK(ctx context.Context, arg LinkUserVKParams) error
 	ListAllBusinessCards(ctx context.Context) ([]ListAllBusinessCardsRow, error)
+	ListAllBusinessTripsForPeriod(ctx context.Context, arg ListAllBusinessTripsForPeriodParams) ([]BusinessTrip, error)
 	ListAllReceiptCategoryLinks(ctx context.Context) ([]ReceiptCategory, error)
 	ListAllReceipts(ctx context.Context) ([]Receipt, error)
 	ListBusinessCardAssignments(ctx context.Context, cardID string) ([]BusinessCardAssignment, error)

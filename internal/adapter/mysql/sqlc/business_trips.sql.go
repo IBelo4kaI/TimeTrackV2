@@ -79,6 +79,57 @@ func (q *Queries) GetBusinessTripOwnerID(ctx context.Context, id string) (string
 	return user_id, err
 }
 
+const listAllBusinessTripsForPeriod = `-- name: ListAllBusinessTripsForPeriod :many
+SELECT id, user_id, start_date, end_date, destination, purpose, comment, created_at, updated_at FROM business_trips
+WHERE (? = '' OR user_id = ?)
+  AND start_date <= ? AND end_date >= ?
+ORDER BY start_date DESC, id
+`
+
+type ListAllBusinessTripsForPeriodParams struct {
+	UserID      string    `json:"userId"`
+	PeriodEnd   time.Time `json:"periodEnd"`
+	PeriodStart time.Time `json:"periodStart"`
+}
+
+func (q *Queries) ListAllBusinessTripsForPeriod(ctx context.Context, arg ListAllBusinessTripsForPeriodParams) ([]BusinessTrip, error) {
+	rows, err := q.db.QueryContext(ctx, listAllBusinessTripsForPeriod,
+		arg.UserID,
+		arg.UserID,
+		arg.PeriodEnd,
+		arg.PeriodStart,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BusinessTrip
+	for rows.Next() {
+		var i BusinessTrip
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Destination,
+			&i.Purpose,
+			&i.Comment,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBusinessTripIDsByUser = `-- name: ListBusinessTripIDsByUser :many
 SELECT id FROM business_trips WHERE user_id = ?
 `

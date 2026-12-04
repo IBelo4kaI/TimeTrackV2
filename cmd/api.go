@@ -107,7 +107,7 @@ func (app *application) mount() *fiber.App {
 	usertimeentry.SetupRoutes(v1, userTimeEntryService, app.logger, app.permissionClient, app.config.prefix, timePolicy)
 
 	fileService := service.NewFileService(app.db, "docs")
-	businessTripService := businesstrip.NewService(repo.New(app.db), app.db)
+	businessTripService := businesstrip.NewService(repo.New(app.db), app.db, departmentScope)
 	businesstrip.SetupRoutes(v1, businessTripService, fileService, app.permissionClient, app.config.prefix)
 
 	// SMTP-настройки (хост/порт/логин/пароль/from) — в system_settings, а

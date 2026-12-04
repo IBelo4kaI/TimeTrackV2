@@ -61,6 +61,25 @@ func (h *Handler) List(c fiber.Ctx) error {
 	c.Set("Cache-Control", "no-store")
 	return response.Success(c, trips)
 }
+func (h *Handler) ListAll(c fiber.Ctx) error {
+	year, err := strconv.Atoi(c.Params("year"))
+	if err != nil || year < 1000 || year > 9999 {
+		return response.BadRequest(c)
+	}
+	userID := c.Query("userId")
+	if userID != "" {
+		if _, err := uuid.Parse(userID); err != nil {
+			return response.BadRequest(c)
+		}
+	}
+	result, err := h.service.ListAll(c.RequestCtx(), userID, year, c.Cookies(middleware.SessionCookieName))
+	if err != nil {
+		return fail(c, err)
+	}
+	c.Set("Cache-Control", "no-store")
+	return response.Success(c, result)
+}
+
 func (h *Handler) Get(c fiber.Ctx) error {
 	trip, err := h.access(c, "read")
 	if err != nil {

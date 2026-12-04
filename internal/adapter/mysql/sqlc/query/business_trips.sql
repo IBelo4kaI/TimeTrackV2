@@ -13,6 +13,12 @@ SELECT * FROM business_trips
 WHERE user_id = ? AND start_date <= sqlc.arg(period_end) AND end_date >= sqlc.arg(period_start)
 ORDER BY start_date DESC, id;
 
+-- name: ListAllBusinessTripsForPeriod :many
+SELECT * FROM business_trips
+WHERE (sqlc.arg(user_id) = '' OR user_id = sqlc.arg(user_id))
+  AND start_date <= sqlc.arg(period_end) AND end_date >= sqlc.arg(period_start)
+ORDER BY start_date DESC, id;
+
 -- name: UpdateBusinessTrip :exec
 UPDATE business_trips SET start_date = ?, end_date = ?, destination = ?, purpose = ?, comment = ? WHERE id = ?;
 
